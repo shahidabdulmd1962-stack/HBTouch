@@ -92,6 +92,25 @@ public class DoubleTapService extends AccessibilityService {
         }
     }
 
+    /** true = node er bhitore kono boro visible child ache (jemon Recents card) */
+    private boolean hasBigVisibleChild(AccessibilityNodeInfo n) {
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c == null) continue;
+            boolean big = false;
+            if (c.isVisibleToUser()) {
+                Rect r = new Rect();
+                c.getBoundsInScreen(r);
+                int vw = Math.max(0, Math.min(r.right, sw) - Math.max(r.left, 0));
+                int vh = Math.max(0, Math.min(r.bottom, sh) - Math.max(r.top, 0));
+                big = vw >= sw * 0.3 && vh >= sh * 0.3;
+            }
+            c.recycle();
+            if (big) return true;
+        }
+        return false;
+    }
+
     private String scan(AccessibilityNodeInfo n, int depth) {
         if (depth > 30) return null;
 
@@ -106,22 +125,27 @@ public class DoubleTapService extends AccessibilityService {
             int vh = Math.max(0, Math.min(r.bottom, sh) - Math.max(r.top, 0));
 
             boolean recents = id.contains("overview") || id.contains("recents")
-                    || id.contains("task_view") || id.contains("snapshot")
-                    || cls.contains("RecentsView") || cls.contains("TaskView");
+                    || cls.contains("RecentsView");
             boolean drawer = cls.contains("RecyclerView") || cls.contains("ListView")
                     || id.contains("all_apps") || id.contains("apps_list")
                     || id.contains("apps_view") || id.contains("widgets");
             boolean folder = id.contains("folder");
 
             String hit = null;
-            if (recents && vw >= sw * 0.2 && vh >= sh * 0.2) hit = "recents";
-            else if (drawer && vw >= sw * 0.5 && vh >= sh * 0.4) hit = "drawer/list";
-            else if (folder && vw >= sw * 0.3 && vh >= sh * 0.2) hit = "folder";
+            if (recents && vw >= sw * 0.5 && vh >= sh * 0.4
+                    && n.getChildCount() > 0 && hasBigVisibleChild(n)) {
+                hit = "recents (has cards)";
+            } else if (drawer && vw >= sw * 0.5 && vh >= sh * 0.4) {
+                hit = "drawer/list";
+            } else if (folder && vw >= sw * 0.3 && vh >= sh * 0.2) {
+                hit = "folder";
+            }
 
             if (hit != null) {
                 String shortCls = cls.substring(cls.lastIndexOf('.') + 1);
                 return hit + " | id=" + id + " | class=" + shortCls
-                        + " | visible=" + vw + "x" + vh;
+                        + " | visible=" + vw + "x" + vh
+                        + " | children=" + n.getChildCount();
             }
         }
 
